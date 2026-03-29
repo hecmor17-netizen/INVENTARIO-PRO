@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Inventario Scan Pro 7.8 Final - Shadows Edition</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    
+    <style>
+        :root { 
+            --primary: #5f7adb; 
+            --accent: #a5b4fc;  
+            --whatsapp: #86efac; 
+            --danger: #fca5a5;  
+            --edit: #fde047;    
+            --bg: #f1f5f9; 
+            --font-main: 'Segoe UI', Roboto, sans-serif;
+        }
+        
+        body { 
+            font-family: var(--font-main); 
+            background: linear-gradient(135deg, #f0f4ff 0%, #e0f2fe 100%); 
+            margin: 0; 
+            padding-top: 80px;
+            min-height: 100vh;
+            color: #475569;
+            overflow-x: hidden;
+        }
+
+        /* --- TOOLBAR --- */
+        .toolbar {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            height: 65px;
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            z-index: 1000;
+            border-bottom: 2px solid var(--accent);
+        }
+
+        .toolbar-title {
+            color: var(--primary);
+            font-size: 13px;
+            font-weight: 800;
+            text-transform: uppercase;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .toolbar-actions { display: flex; gap: 6px; }
+
+        .tool-btn {
+            border: none;
+            border-radius: 10px;
+            padding: 8px 10px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            transition: 0.2s;
+        }
+
+        .btn-edit-mode { background: #e2e8f0; }
+        .btn-edit-mode.active { background: var(--edit); transform: scale(1.05); box-shadow: 0 4px 10px rgba(253, 224, 71, 0.3); }
+        .btn-blue { background: var(--accent); color: white; }
+        .btn-green { background: var(--whatsapp); color: #065f46; }
+        .btn-red { background: var(--danger); color: #991b1b; }
+
+        /* --- BOTÓN SCAN 3D --- */
+        .scan-container {
+            display: flex;
+            justify-content: center;
+            margin: 15px 0 25px;
+        }
+
+        .btn-scan-3d {
+            background: white;
+            border: none;
+            padding: 18px 35px;
+            border-radius: 50px;
+            color: var(--primary);
+            font-weight: 800;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            box-shadow: 6px 6px 15px #cfd9e6, -6px -6px 15px #ffffff;
+            transition: all 0.2s ease;
+            position: relative;
+            outline: none;
+        }
+
+        .btn-scan-3d:active {
+            box-shadow: inset 4px 4px 8px #cfd9e6, inset -4px -4px 8px #ffffff;
+            transform: scale(0.97);
+        }
+
+        /* --- MODAL --- */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(15, 23, 42, 0.6);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            backdrop-filter: blur(5px);
+        }
+        .modal-content {
+            background: white;
+            width: 80%;
+            max-width: 300px;
+            padding: 25px;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 20px 25px rgba(0,0,0,0.1);
+            animation: pop 0.3s ease-out;
+        }
+        @keyframes pop { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+        /* --- CONTENEDOR PRINCIPAL CON SOMBRA --- */
+        .container { 
+            max-width: 420px; 
+            margin: 0 auto 40px; 
+            background: rgba(255, 255, 255, 0.4); 
+            padding: 10px; 
+            border-radius: 24px; 
+            /* SOMBRA DEL CONTENEDOR */
+            box-shadow: 0 10px 25px -5px rgba(148, 163, 184, 0.3);
+        }
+
+        .ticket-wrapper { display: flex; justify-content: center; margin-bottom: 20px; }
+        
+        /* --- PREVISUALIZACIÓN DEL TICKET CON SOMBRA --- */
+        .ticket-preview { 
+            width: 58mm; 
+            background: white; 
+            padding: 5mm 2mm;
+            box-sizing: border-box;
+            border: 1px solid #e2e8f0;
+            /* SOMBRA DEL TICKET - Simula papel */
+            box-shadow: 0 15px 30px -10px rgba(0,0,0,0.25);
+        }
+        
+        .header-ticket { text-align: center; border-bottom: 2pt solid var(--primary); margin-bottom: 10px; padding-bottom: 6px; }
+        .header-ticket h2 { margin: 0; font-size: 15px; color: var(--primary); font-weight: 900; }
+        .header-ticket p { margin: 2px 0; font-size: 9px; font-weight: 700; color: #64748b; }
+
+        .inventory-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        .inventory-table tr { border-bottom: 1px solid #f1f5f9; position: relative; }
+        .col-num { width: 15px; text-align: center; font-size: 10px; font-weight: 800; padding: 8px 0; color: var(--primary); }
+        .col-text { padding: 8px 5px; font-size: 11px; font-weight: 700; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        .btn-delete {
+            position: absolute; right: 2px; top: 50%; transform: translateY(-50%);
+            background: var(--danger); color: white; border: none;
+            width: 20px; height: 20px; border-radius: 50%; font-size: 10px;
+            display: none; align-items: center; justify-content: center; z-index: 10;
+        }
+
+        body.edit-active .btn-delete { display: flex; }
+        body.edit-active .col-text { cursor: pointer; background: #fffbeb; border-radius: 4px; color: var(--primary); }
+
+        .footer-ticket { border-top: 2pt solid var(--primary); margin-top: 10px; font-size: 12px; text-align: center; padding-top: 8px; font-weight: 900; color: var(--primary); }
+        .watermark { font-size: 8px; text-align: center; margin-top: 10px; opacity: 0.4; font-weight: 800; }
+
+        #status { text-align:center; font-size: 12px; font-weight: 700; margin-bottom: 15px; color: var(--primary); padding: 10px; background: white; border-radius: 15px; border: 1px solid #eef2ff; }
+
+        #printImageWrapper { display: none; }
+
+        @media print {
+            .toolbar, .container, #status, .modal-overlay, .scan-container { display: none !important; }
+            #printImageWrapper { display: block !important; width: 58mm; margin: 0; }
+            #printImageWrapper img { width: 100%; height: auto; display: block; }
+        }
+    </style>
+</head>
+<body id="mainBody">
+
+<div id="authorModal" class="modal-overlay" onclick="closeModal()">
+    <div class="modal-content" onclick="event.stopPropagation()">
+        <span style="font-size: 30px;">⚖️</span>
+        <h3 style="color: var(--primary);">Derechos de Autor</h3>
+        <p style="font-size: 14px;"><strong>Inventario Scan Pro v7.8</strong></p>
+        <p style="font-size: 14px;">Desarrollado por:<br><strong>Héctor Moreno</strong></p>
+        <p style="font-size: 10px; color: #94a3b8;">© 2024 Todos los derechos reservados.</p>
+        <button style="background: var(--primary); color: white; border: none; padding: 10px 25px; border-radius: 10px; font-weight: 700; margin-top: 10px;" onclick="closeModal()">Cerrar</button>
+    </div>
+</div>
+
+<div class="toolbar">
+    <div class="toolbar-title" onclick="openModal()">📦 INVENTARIO SCAN</div>
+    <div class="toolbar-actions">
+        <button id="btnEditMode" class="tool-btn btn-edit-mode" onclick="toggleEditMode()">✏️ EDITAR</button>
+        <button class="tool-btn btn-red" onclick="resetList()">🗑️ NUEVO</button>
+        <button id="btnPrint" class="tool-btn btn-blue" style="display:none">🖨️ TICKET</button>
+        <button id="btnShareImg" class="tool-btn btn-green" style="display:none">📲 WSP</button>
+    </div>
+</div>
+
+<div class="container">
+    <div class="scan-container">
+        <button class="btn-scan-3d" onclick="document.getElementById('fileInput').click()">
+            <span style="font-size: 20px;">📸</span>
+            <span>ESCANEAR PLANILLA</span>
+        </button>
+        <input type="file" id="fileInput" accept="image/*" multiple style="display: none;">
+    </div>
+
+    <div id="status">Listo para trabajar</div>
+
+    <div class="ticket-wrapper">
+        <div class="ticket-preview" id="ticketArea">
+            <div class="header-ticket">
+                <h2>INVENTARIO</h2>
+                <p id="currentDate"></p>
+            </div>
+            <table class="inventory-table" id="inventoryBody"></table>
+            <div class="footer-ticket" id="footer-ticket"></div>
+            <div class="watermark">HÉCTOR MORENO • PRO</div>
+        </div>
+    </div>
+</div>
+
+<div id="printImageWrapper"></div>
+
+<script>
+    const fileInput = document.getElementById('fileInput');
+    const inventoryBody = document.getElementById('inventoryBody');
+    const status = document.getElementById('status');
+    const btnPrint = document.getElementById('btnPrint');
+    const btnShareImg = document.getElementById('btnShareImg');
+    const footer = document.getElementById('footer-ticket');
+    const ticketArea = document.getElementById('ticketArea');
+    const body = document.getElementById('mainBody');
+
+    let itemsData = [];
+    let isEditMode = false;
+
+    function openModal() { document.getElementById('authorModal').style.display = 'flex'; }
+    function closeModal() { document.getElementById('authorModal').style.display = 'none'; }
+
+    function updateDate() {
+        const now = new Date();
+        document.getElementById('currentDate').innerText = `FECHA: ${now.toLocaleDateString()} ${now.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}`;
+    }
+    updateDate();
+
+    window.toggleEditMode = () => {
+        isEditMode = !isEditMode;
+        body.classList.toggle('edit-active', isEditMode);
+        document.getElementById('btnEditMode').classList.toggle('active', isEditMode);
+        status.innerText = isEditMode ? "⚠️ MODO EDICIÓN ACTIVADO" : "✅ LISTA BLOQUEADA";
+    };
+
+    fileInput.addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files);
+        if (files.length === 0) return;
+        
+        status.innerText = "⏳ Procesando imágenes...";
+        for (const file of files) { 
+            await processOCR(file); 
+        }
+        
+        status.innerText = "✅ Escaneo completado";
+        fileInput.value = ""; 
+        
+        if(itemsData.length > 0) {
+            btnPrint.style.display = "flex";
+            btnShareImg.style.display = "flex";
+        }
+    });
+
+    async function processOCR(file) {
+        let worker;
+        try {
+            worker = await Tesseract.createWorker('spa');
+            const { data } = await worker.recognize(file);
+            const lines = data.lines
+                .map(l => l.text.trim())
+                .filter(t => t.length > 2)
+                .map(t => t.toUpperCase());
+            
+            itemsData = [...itemsData, ...lines];
+            renderTable();
+        } catch (err) { 
+            console.error(err);
+            status.innerText = "❌ Error en la lectura"; 
+        } finally { 
+            if(worker) await worker.terminate(); 
+        }
+    }
+
+    function renderTable() {
+        inventoryBody.innerHTML = "";
+        itemsData.forEach((text, index) => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td class="col-num">${index + 1}</td>
+                <td class="col-text" onclick="editLine(${index})">${text}</td>
+                <div class="btn-delete" data-html2canvas-ignore="true" onclick="deleteLine(${index})">✕</div>
+            `;
+            inventoryBody.appendChild(tr);
+        });
+        footer.innerHTML = `TOTAL UNIDADES: ${itemsData.length}<br>-------------------`;
+    }
+
+    window.resetList = () => {
+        if(confirm("¿Seguro que quieres borrar toda la lista?")) {
+            itemsData = [];
+            fileInput.value = "";
+            renderTable();
+            btnPrint.style.display = "none";
+            btnShareImg.style.display = "none";
+            status.innerText = "Lista nueva preparada";
+            if(isEditMode) toggleEditMode();
+        }
+    };
+
+    window.deleteLine = (index) => {
+        if(!isEditMode) return;
+        itemsData.splice(index, 1);
+        renderTable();
+    };
+
+    window.editLine = (index) => {
+        if(!isEditMode) return;
+        const newText = prompt("Editar ítem:", itemsData[index]);
+        if (newText !== null && newText.trim() !== "") {
+            itemsData[index] = newText.toUpperCase().trim();
+            renderTable();
+        }
+    };
+
+    async function captureTicket() {
+        const wasInEdit = isEditMode;
+        if(wasInEdit) body.classList.remove('edit-active');
+        
+        const canvas = await html2canvas(ticketArea, { 
+            scale: 2.5, 
+            backgroundColor: "#ffffff",
+            logging: false
+        });
+        
+        if(wasInEdit) body.classList.add('edit-active');
+        return canvas;
+    }
+
+    btnPrint.onclick = async () => {
+        status.innerText = "📸 Generando ticket...";
+        const canvas = await captureTicket();
+        const imgWrapper = document.getElementById('printImageWrapper');
+        imgWrapper.innerHTML = ''; 
+        imgWrapper.appendChild(canvas);
+        
+        const img = new Image();
+        img.src = canvas.toDataURL('image/png');
+        imgWrapper.innerHTML = '';
+        imgWrapper.appendChild(img);
+        
+        setTimeout(() => { 
+            window.print(); 
+            status.innerText = "✅ Impresión enviada";
+        }, 300);
+    };
+
+    btnShareImg.onclick = async () => {
+        status.innerText = "📲 Preparando envío...";
+        try {
+            const canvas = await captureTicket();
+            canvas.toBlob(async (blob) => {
+                if (!blob) return;
+                const file = new File([blob], `inventario_${Date.now()}.png`, { type: 'image/png' });
+                
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({ files: [file], title: 'Inventario de Autos' });
+                } else {
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `inventario_${Date.now()}.png`;
+                    a.click();
+                    status.innerText = "💾 Imagen descargada";
+                }
+            }, 'image/png');
+        } catch (e) {
+            status.innerText = "⚠️ Error al compartir";
+        }
+    };
+</script>
+
+</body>
+</html>
